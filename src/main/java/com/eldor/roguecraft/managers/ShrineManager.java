@@ -15,6 +15,7 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.*;
@@ -308,7 +309,7 @@ public class ShrineManager {
         final java.util.concurrent.atomic.AtomicBoolean isCancelled = new java.util.concurrent.atomic.AtomicBoolean(false);
         
         // Start progress task
-        BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, new Runnable() {
+        BukkitTask task = new BukkitRunnable() {
             int ticks = 0;
             final int requiredTicks = 20 * 2; // 2 seconds
             final UUID taskPlayerId = playerId;
@@ -320,6 +321,7 @@ public class ShrineManager {
             public void run() {
                 // Check if this task was cancelled
                 if (isCancelled.get()) {
+                    cancel();
                     return;
                 }
                 
@@ -327,12 +329,7 @@ public class ShrineManager {
                 if (!activeChanneling.containsKey(taskPlayerId)) {
                     plugin.getLogger().fine("[Shrine] Task cancelled - no longer in activeChanneling map");
                     isCancelled.set(true);
-                    try {
-                        BukkitTask currentTask = (BukkitTask) this;
-                        if (currentTask != null) currentTask.cancel();
-                    } catch (Exception e) {
-                        // Ignore
-                    }
+                    cancel();
                     return;
                 }
                 
@@ -341,12 +338,7 @@ public class ShrineManager {
                     plugin.getLogger().info("[Shrine] Channeling interrupted: Player went offline or died");
                     activeChanneling.remove(taskPlayerId);
                     isCancelled.set(true);
-                    try {
-                        BukkitTask currentTask = (BukkitTask) this;
-                        if (currentTask != null) currentTask.cancel();
-                    } catch (Exception e) {
-                        // Ignore
-                    }
+                    cancel();
                     return;
                 }
                 
@@ -368,12 +360,7 @@ public class ShrineManager {
                         taskPlayer.sendMessage(ChatColor.RED + "Channeling interrupted! Stay near the shrine.");
                     }
                     
-                    try {
-                        BukkitTask currentTask = (BukkitTask) this;
-                        if (currentTask != null) currentTask.cancel();
-                    } catch (Exception e) {
-                        // Ignore
-                    }
+                    cancel();
                     return;
                 }
                 
@@ -405,12 +392,7 @@ public class ShrineManager {
                             plugin.getLogger().warning("[Shrine] Player " + taskPlayer.getName() + " already in shrine GUI, skipping duplicate open.");
                             activeChanneling.remove(taskPlayerId);
                             isCancelled.set(true);
-                            try {
-                                BukkitTask currentTask = (BukkitTask) this;
-                                if (currentTask != null) currentTask.cancel();
-                            } catch (Exception e) {
-                                // Ignore
-                            }
+                            cancel();
                             return;
                         }
                         
@@ -422,12 +404,7 @@ public class ShrineManager {
                         if (completedChanneling == null) {
                             // This shouldn't happen, but just in case
                             plugin.getLogger().warning("[Shrine] Strange: activeChanneling was null during completion");
-                            try {
-                                BukkitTask currentTask = (BukkitTask) this;
-                                if (currentTask != null) currentTask.cancel();
-                            } catch (Exception e) {
-                                // Ignore
-                            }
+                            cancel();
                             return;
                         }
                         
@@ -482,16 +459,11 @@ public class ShrineManager {
                         }
                         
                         // Cancel this task
-                        try {
-                            BukkitTask currentTask = (BukkitTask) this;
-                            if (currentTask != null) currentTask.cancel();
-                        } catch (Exception e) {
-                            // Ignore
-                        }
+                        cancel();
                     }
                 }
             }
-        }, 0L, 1L);
+        }.runTaskTimer(plugin, 0L, 1L);
         
         channeling.setTask(task);
     }

@@ -16,6 +16,7 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
+import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.*;
@@ -321,27 +322,37 @@ public class GameManager {
     
     private void startHealthDisplay(Player player, TeamRun teamRun) {
         // Display health on action bar every 10 ticks (0.5 seconds)
-        BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            if (!player.isOnline() || !teamRun.isActive()) {
-                return;
+        BukkitTask task = new BukkitRunnable() {
+            @Override
+            public void run() {
+                if (!teamRun.isActive()) {
+                    cancel();
+                    return;
+                }
+                if (!player.isOnline()) {
+                    return;
+                }
+                
+                double currentHealth = player.getHealth();
+                // Get player-specific max health
+                double maxHealth = teamRun.getStat(player, "health");
+                
+                // Build health bar with hearts
+                String healthBar = ChatColor.RED + "❤ " + 
+                                  ChatColor.WHITE + String.format("%.1f", currentHealth) + 
+                                  ChatColor.GRAY + "/" + 
+                                  ChatColor.WHITE + String.format("%.1f", maxHealth);
+                
+                // Send action bar message
+                player.spigot().sendMessage(ChatMessageType.ACTION_BAR, new TextComponent(healthBar));
             }
-            
-            double currentHealth = player.getHealth();
-            // Get player-specific max health
-            double maxHealth = teamRun.getStat(player, "health");
-            
-            // Build health bar with hearts
-            String healthBar = ChatColor.RED + "❤ " + 
-                              ChatColor.WHITE + String.format("%.1f", currentHealth) + 
-                              ChatColor.GRAY + "/" + 
-                              ChatColor.WHITE + String.format("%.1f", maxHealth);
-            
-            // Send action bar message
-            player.spigot().sendMessage(ChatMessageType.ACTION_BAR, new TextComponent(healthBar));
-        }, 0L, 10L);
+        }.runTaskTimer(plugin, 0L, 10L);
         
         // Store task so we can cancel it later
-        healthDisplayTasks.put(player.getUniqueId(), task);
+        BukkitTask previousTask = healthDisplayTasks.put(player.getUniqueId(), task);
+        if (previousTask != null) {
+            previousTask.cancel();
+        }
     }
     
     private void setupArenaBorder(TeamRun teamRun, Arena arena, UUID teamId) {
@@ -2685,8 +2696,11 @@ public class GameManager {
         }
         
         // Update mob health displays every second (20 ticks)
-        Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            if (!teamRun.isActive()) return;
+        Bukkit.getScheduler().runTaskTimer(plugin, task -> {
+            if (!teamRun.isActive()) {
+                task.cancel();
+                return;
+            }
             
             // Update health for all nearby mobs for all players
             for (Player player : teamRun.getPlayers()) {
